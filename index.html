@@ -192,7 +192,8 @@ function draw() {
   const t = totals(ls, parseFloat($('vat').value));
   $('q-sub').textContent = money(t.sub); $('q-vat').textContent = money(t.vat); $('q-total').textContent = money(t.total);
   const days = parseInt($('valid').value, 10) || 30;
-  $('q-foot').textContent = `Valid for ${days} days from ${new Date().toLocaleDateString('en-GB')}. ${$('terms').value}`;
+  const made = (editing && S.quotes.find(q => q.id === editing) || {}).created || Date.now();
+  $('q-foot').textContent = `Valid for ${days} days from ${new Date(made).toLocaleDateString('en-GB')}. ${$('terms').value}`;
 }
 ['biz','contact','cust','ccontact','addr','scope','vat','valid','terms'].forEach(id => $(id).addEventListener('input', draw));
 $('addrow').onclick = () => addRow();
@@ -231,6 +232,8 @@ $('save').onclick = () => {
 // ------------------------------------------------------------ my quotes
 const LABEL = { draft: 'Not sent yet', sent: 'Sent, waiting', accepted: 'Accepted', invoiced: 'Invoiced, unpaid', paid: 'Paid', lost: 'Lost' };
 const age = ms => Math.floor((Date.now() - ms) / day);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const ago = ms => { const d = age(ms); return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
 function needsChase(q) {
   const since = Math.max(q.statusAt || q.created, ...(q.chased || []));
   if (q.status === 'sent') return age(since) >= 3;
@@ -244,8 +247,8 @@ function render() {
   const live = S.quotes.filter(q => q.status !== 'paid' && q.status !== 'lost').length;   // everything still in play
   $('badge').textContent = live ? `(${live})` : '';
   const stats = $('stats'); stats.textContent = '';
-  [['Waiting on a reply', money(open.reduce((n, q) => n + q.total, 0)), open.length + ' quotes', false],
-   ['Invoiced, unpaid', money(unpaid.reduce((n, q) => n + q.total, 0)), unpaid.length + ' invoices', false],
+  [['Waiting on a reply', money(open.reduce((n, q) => n + q.total, 0)), plural(open.length, 'quote'), false],
+   ['Invoiced, unpaid', money(unpaid.reduce((n, q) => n + q.total, 0)), plural(unpaid.length, 'invoice'), false],
    ['Needs chasing today', String(chase.length), chase.length ? 'tap Chase below' : 'all caught up', chase.length > 0],
    ['Paid', money(S.quotes.filter(q => q.status === 'paid').reduce((n, q) => n + q.total, 0)), '', false]].forEach(([k, v, s, a]) => {
     const d = document.createElement('div'); d.className = 'stat' + (a ? ' alert' : '');
@@ -263,13 +266,13 @@ function render() {
     const r = document.createElement('div'); r.className = 'qrow';
     const who = document.createElement('div'); who.className = 'who';
     const b = document.createElement('b'); b.textContent = q.cust;
-    const s = document.createElement('span'); s.textContent = [q.addr, `${age(q.created)} days ago`].filter(Boolean).join(' · ');
+    const s = document.createElement('span'); s.textContent = [q.addr, ago(q.created)].filter(Boolean).join(' · ');
     who.append(b, s);
     const amt = document.createElement('div'); amt.className = 'amt'; amt.textContent = money(q.total);
     const ctl = document.createElement('div'); ctl.className = 'ctl';
     const tag = document.createElement('span');
     tag.className = 'tag' + (needsChase(q) ? ' chase' : q.status === 'paid' ? ' paid' : '');
-    tag.textContent = needsChase(q) ? `Chase: ${age(Math.max(q.statusAt || q.created, ...(q.chased || [])))} days quiet` : LABEL[q.status];
+    tag.textContent = needsChase(q) ? `Chase: ${plural(age(Math.max(q.statusAt || q.created, ...(q.chased || []))), 'day')} quiet` : LABEL[q.status];
     const sel = document.createElement('select');
     Object.entries(LABEL).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v; if (k === q.status) o.selected = true; sel.append(o); });
     sel.onchange = () => { q.status = sel.value; q.statusAt = Date.now(); store(); render(); };

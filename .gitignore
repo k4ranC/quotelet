@@ -1,3 +1,6 @@
 *
 !index.html
 !.gitignore
+!README.md
+!screenshots/
+!screenshots/*.png
