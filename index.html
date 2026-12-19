@@ -17,6 +17,7 @@
   nav button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   .wrap { max-width:1100px; margin:0 auto; padding:0 20px 60px; }
   #page-new { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; }
+  @media (min-width:861px){ #quote{position:sticky; top:16px; align-self:start;} }
   @media (max-width:860px){ #page-new{grid-template-columns:1fr;} }
   section.card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; }
   h2 { font-size:14px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:0 0 14px; }
@@ -24,7 +25,22 @@
   input, textarea, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
   textarea { min-height:70px; }
   .row { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,.8fr) minmax(0,1.2fr) auto; gap:8px; align-items:center; margin-top:8px; }
-  .row button { border:0; background:none; font-size:20px; color:var(--mute); cursor:pointer; }
+  .row button { border:0; background:none; font-size:22px; color:var(--mute); cursor:pointer; min-width:36px; min-height:40px; }
+  .row.head { margin-top:0; font-size:12px; color:var(--mute); }
+  .row.head span:nth-child(n+2) { text-align:right; padding-right:11px; }
+  .row.head span:last-child { min-width:36px; }
+  .row .q, .row .p { text-align:right; }
+  .row .cell { margin:0; font-size:12px; }
+  .row .cell input { font-size:16px; }
+  .row .cell span { display:none; }
+  @media (max-width:520px){
+    .row { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto; padding-bottom:10px; border-bottom:1px solid var(--line); }
+    .row .d { grid-column:1 / -1; }
+    .row.head { display:none; }
+    .row .cell span { display:block; }
+  }
+  .form-msg { color:var(--bad); font-size:14px; margin:10px 0 0; min-height:0; }
+  .hint { color:var(--mute); font-size:12px; margin:4px 0 0; }
   .btn { padding:11px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; font:600 15px inherit; cursor:pointer; }
   .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
   .btn.small { padding:7px 12px; font-size:13px; border-radius:8px; }
@@ -81,19 +97,21 @@
   <div id="page-new">
     <section class="card" id="form">
       <h2 id="form-title">The job</h2>
-      <label>Your business name</label><input id="biz" placeholder="Smith Plumbing &amp; Heating">
-      <label>Your phone or email</label><input id="contact" placeholder="07… / you@example.co.uk">
-      <label>Customer name</label><input id="cust" placeholder="Mrs Patel">
-      <label>Customer phone or email (so you can chase)</label><input id="ccontact" placeholder="07… / name@example.com">
-      <label>Job address</label><input id="addr" placeholder="12 High Street, Leeds">
-      <label>What you will do</label><textarea id="scope" placeholder="Supply and fit new combi boiler, flush the system, remove the old unit."></textarea>
+      <label for="biz">Your business name</label><input id="biz" autocomplete="organization" placeholder="Smith Plumbing &amp; Heating">
+      <label for="contact">Your phone or email</label><input id="contact" placeholder="07… / you@example.co.uk">
+      <label for="cust">Customer name</label><input id="cust" autocomplete="off" placeholder="Mrs Patel">
+      <label for="ccontact">Customer phone or email (so you can chase)</label><input id="ccontact" autocomplete="off" placeholder="07… / name@example.com">
+      <label for="addr">Job address</label><input id="addr" autocomplete="off" placeholder="12 High Street, Leeds">
+      <label for="scope">What you will do</label><textarea id="scope" placeholder="Supply and fit new combi boiler, flush the system, remove the old unit."></textarea>
       <h2 style="margin-top:20px">Costs</h2>
+      <div class="row head" aria-hidden="true"><span>Item</span><span>Qty</span><span>£ each</span><span></span></div>
       <div id="items"></div>
       <button class="add" id="addrow" type="button">+ Add a line</button>
-      <label>VAT</label>
+      <label for="vat">VAT</label>
       <select id="vat"><option value="0">Not VAT registered</option><option value="0.2">Add VAT at 20%</option></select>
-      <label>Quote valid for (days)</label><input id="valid" type="number" value="30" min="1">
-      <label>Payment terms</label><input id="terms" value="50% deposit to book, balance on completion.">
+      <label for="valid">Quote valid for (days)</label><input id="valid" type="number" inputmode="numeric" value="30" min="1">
+      <label for="terms">Payment terms</label><input id="terms" value="50% deposit to book, balance on completion.">
+      <p class="form-msg" id="form-msg" role="alert"></p>
       <div class="actions">
         <button class="btn" id="save" type="button">Save to My quotes</button>
         <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
@@ -161,8 +179,10 @@ const items = $('items');
 function addRow(desc = '', qty = 1, price = '') {
   const r = document.createElement('div');
   r.className = 'row';
-  r.innerHTML = '<input class="d" placeholder="Labour, materials, parts…"><input class="q" type="number" min="0" step="any">' +
-                '<input class="p" type="number" min="0" step="any" placeholder="£ each"><button type="button" title="Remove">×</button>';
+  r.innerHTML = '<input class="d" aria-label="Item" placeholder="Labour, materials, parts…">' +
+                '<label class="cell"><span>Qty</span><input class="q" aria-label="Quantity" type="number" inputmode="decimal" min="0" step="any"></label>' +
+                '<label class="cell"><span>£ each</span><input class="p" aria-label="Price each in pounds" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00"></label>' +
+                '<button type="button" title="Remove this line" aria-label="Remove this line">×</button>';
   r.querySelector('.d').value = desc; r.querySelector('.q').value = qty; r.querySelector('.p').value = price;
   r.querySelector('button').onclick = () => { r.remove(); draw(); };
   r.addEventListener('input', draw);
@@ -204,7 +224,7 @@ function resetForm() {
   ['biz','contact','cust','ccontact','addr','scope'].forEach(id => $(id).value = id === 'biz' ? localStorage.getItem(KEY + '.biz') || '' : id === 'contact' ? localStorage.getItem(KEY + '.contact') || '' : '');
   $('vat').value = '0'; $('valid').value = 30; $('terms').value = '50% deposit to book, balance on completion.';
   items.textContent = ''; addRow('Labour', 1, ''); addRow('Materials', 1, '');
-  $('form-title').textContent = 'The job'; $('save').textContent = 'Save to My quotes';
+  $('form-title').textContent = 'The job'; $('save').textContent = 'Save to My quotes'; $('form-msg').textContent = '';
   draw();
 }
 function fillForm(q) {
@@ -217,7 +237,8 @@ function fillForm(q) {
 }
 
 $('save').onclick = () => {
-  if (!$('cust').value.trim()) { $('cust').focus(); return; }
+  if (!$('cust').value.trim()) { $('form-msg').textContent = 'Add the customer\'s name so you can find this quote later.'; $('cust').focus(); return; }
+  $('form-msg').textContent = '';
   const ls = lines(), vat = parseFloat($('vat').value);
   const rec = { biz: $('biz').value, contact: $('contact').value, cust: $('cust').value.trim(), ccontact: $('ccontact').value.trim(),
                 addr: $('addr').value, scope: $('scope').value, vat, valid: parseInt($('valid').value, 10) || 30, terms: $('terms').value,
