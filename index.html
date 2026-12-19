@@ -81,8 +81,10 @@
   #chase.open { display:flex; }
   #chase .box { background:#fff; border-radius:16px; padding:22px; max-width:560px; width:100%; }
   #chase textarea { min-height:150px; }
+  .studio { max-width:780px; margin:0 auto 18px; padding:0 20px; text-align:center; color:var(--mute); font-size:14px; }
+  .studio b { color:var(--ink); }
   footer { max-width:780px; margin:0 auto; padding:0 20px 50px; color:var(--mute); font-size:13px; text-align:center; }
-  @media print { header, nav, #page-new .actions, .hide-print, footer, #page-quotes, #chase, #form { display:none !important; }
+  @media print { header, nav, #page-new .actions, .hide-print, footer, .studio, .form-msg, #page-quotes, #chase, #form { display:none !important; }
                  #page-new { display:block; } .wrap{padding:0;} section.card{border:0;padding:0;} body{background:#fff;} }
 </style>
 </head>
@@ -164,6 +166,9 @@
     <p class="note">Nothing is sent from here. You choose where it goes and press send yourself. Edit the message first if you like.</p>
   </div>
 </div>
+
+<!-- Website studio mention. No contact details, testimonials or claims until the studio name and site are settled. -->
+<aside class="studio" id="studio"><b>Need a website for your trade?</b> Website help from the maker of Quotelet is planned for 2027.</aside>
 
 <footer>Your quotes are saved only in this browser on this device. Use "Download backup" now and then. Quotelet is a free test: tell the person who sent you this what is missing.</footer>
 
