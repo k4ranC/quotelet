@@ -58,7 +58,7 @@
   #quote .tot .g { font-weight:700; font-size:18px; border-top:2px solid var(--ink); margin-top:6px; padding-top:8px; }
   .note { color:var(--mute); font-size:13px; margin-top:16px; }
 
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:16px; }
   .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
   .stat b { display:block; font-size:24px; }
   .stat span { color:var(--mute); font-size:13px; }
@@ -73,6 +73,9 @@
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; background:#eef4f2; color:var(--mute); }
   .tag.chase { background:#fff3e0; color:var(--warn); }
   .tag.paid { background:#e3f5ee; color:var(--accent); }
+  .notice { background:#e3f5ee; color:var(--ink); border-radius:12px; padding:12px 16px; margin-bottom:12px; font-size:14px; }
+  .notice:empty { display:none; }
+  .rule { color:var(--mute); font-size:13px; margin:0 0 14px; }
   .empty { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:30px; text-align:center; color:var(--mute); }
   #chase { position:fixed; inset:0; background:rgba(10,20,18,.5); display:none; align-items:center; justify-content:center; padding:20px; z-index:10; }
   #chase.open { display:flex; }
@@ -136,7 +139,9 @@
   </div>
 
   <div id="page-quotes" hidden>
+    <div class="notice" id="notice" role="status"></div>
     <div class="stats" id="stats"></div>
+    <p class="rule">Set each quote's status as things happen. A quote is flagged for chasing after 3 days with no reply, an unpaid invoice after 7.</p>
     <div id="list"></div>
     <div class="actions" style="max-width:520px">
       <button class="btn ghost small" id="backup" type="button">Download backup</button>
@@ -146,16 +151,17 @@
 </div>
 
 <div id="chase">
-  <div class="box">
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="chase-title">
     <h2 id="chase-title">Follow-up</h2>
-    <textarea id="chase-text"></textarea>
+    <textarea id="chase-text" aria-label="Message"></textarea>
     <div class="actions">
       <button class="btn" id="c-wa" type="button">Open in WhatsApp</button>
       <button class="btn ghost" id="c-mail" type="button">Email it</button>
       <button class="btn ghost" id="c-copy" type="button">Copy</button>
       <button class="btn danger" id="c-close" type="button">Close</button>
     </div>
-    <p class="note">Nothing is sent from here. You choose where it goes and press send yourself.</p>
+    <p class="note" id="chase-done" role="status"></p>
+    <p class="note">Nothing is sent from here. You choose where it goes and press send yourself. Edit the message first if you like.</p>
   </div>
 </div>
 
@@ -169,6 +175,7 @@ const day = 86400000;
 let S = { quotes: [] };
 let editing = null;       // id of the quote loaded in the form, if any
 let chasing = null;       // id of the quote the follow-up box is for
+let notice = '';          // one-off message shown at the top of My quotes
 
 function load() { try { S = JSON.parse(localStorage.getItem(KEY)) || { quotes: [] }; } catch (e) { S = { quotes: [] }; } if (!S.quotes) S.quotes = []; }
 function store() { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -247,6 +254,8 @@ $('save').onclick = () => {
   const old = S.quotes.find(q => q.id === editing);
   if (old) Object.assign(old, rec);
   else S.quotes.unshift({ id: uid(), created: Date.now(), status: 'draft', chased: [], ...rec });
+  const name = rec.cust;
+  notice = old ? `Updated the quote for ${name}.` : `Saved. Next: tap "Message to send it" to send ${name} the quote, or print it as a PDF first.`;
   store(); resetForm(); render(); show('quotes');
 };
 
@@ -262,6 +271,7 @@ function needsChase(q) {
   return false;
 }
 function render() {
+  $('notice').textContent = notice; notice = '';
   const open = S.quotes.filter(q => q.status === 'sent');
   const unpaid = S.quotes.filter(q => q.status === 'invoiced');
   const chase = S.quotes.filter(needsChase);
@@ -294,7 +304,7 @@ function render() {
     const tag = document.createElement('span');
     tag.className = 'tag' + (needsChase(q) ? ' chase' : q.status === 'paid' ? ' paid' : '');
     tag.textContent = needsChase(q) ? `Chase: ${plural(age(Math.max(q.statusAt || q.created, ...(q.chased || []))), 'day')} quiet` : LABEL[q.status];
-    const sel = document.createElement('select');
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Status of this quote');
     Object.entries(LABEL).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v; if (k === q.status) o.selected = true; sel.append(o); });
     sel.onchange = () => { q.status = sel.value; q.statusAt = Date.now(); store(); render(); };
     ctl.append(tag, sel);
@@ -316,28 +326,45 @@ function message(q) {
   const total = money(q.total);
   if (q.status === 'invoiced') return `Hi ${q.cust}, hope you're well. Just a friendly reminder that the invoice for ${total} for the work at ${q.addr || 'your property'} is still outstanding. Could you let me know when it's likely to be paid, or if there's anything you need from me? Many thanks, ${me}`;
   if (q.status === 'accepted') return `Hi ${q.cust}, thanks for accepting the quote of ${total}. Shall we get a date in the diary? Let me know what suits you and I'll confirm. ${q.terms} Many thanks, ${me}`;
-  if (q.status === 'draft') return `Hi ${q.cust}, please find my quote of ${total} for the work at ${q.addr || 'your property'}. It's valid for ${q.valid} days. Any questions, just reply here. Many thanks, ${me}`;
+  if (q.status === 'draft') return `Hi ${q.cust}, here's my quote for the work at ${q.addr || 'your property'}${q.scope ? ' (' + q.scope.trim().replace(/[.\s]+$/, '') + ')' : ''}: ${total}${q.vat ? ' including VAT' : ''}. It's valid for ${q.valid} days. ${q.terms} Any questions, just reply here. Many thanks, ${me}`;
   return `Hi ${q.cust}, just checking you received my quote of ${total} for the work at ${q.addr || 'your property'}. Happy to answer any questions or adjust anything. It's valid for ${q.valid} days. Many thanks, ${me}`;
 }
 function openChase(q) {
   chasing = q.id;
   $('chase-title').textContent = `Message for ${q.cust}`;
   $('chase-text').value = message(q);
+  $('chase-done').textContent = '';
   $('chase').classList.add('open');
+  $('chase-text').focus();
 }
-function chasedNow() { const q = S.quotes.find(x => x.id === chasing); if (q) { (q.chased = q.chased || []).push(Date.now()); store(); render(); } }
-$('c-close').onclick = () => $('chase').classList.remove('open');
+function chasedNow() {
+  const q = S.quotes.find(x => x.id === chasing); if (!q) return;
+  if (q.status === 'draft') {   // they've just sent the quote itself: start the chase clock from now
+    q.status = 'sent'; q.statusAt = Date.now();
+    $('chase-done').textContent = 'Marked as "Sent, waiting". You\'ll be reminded to chase it in 3 days if there\'s no reply.';
+  } else {
+    (q.chased = q.chased || []).push(Date.now());
+    $('chase-done').textContent = 'Noted. The chase reminder starts again from today.';
+  }
+  store(); render();
+}
+function closeChase() { $('chase').classList.remove('open'); }
+const SUBJECT = { draft: 'Your quote', sent: 'Your quote', accepted: 'Booking in your job', invoiced: 'Invoice reminder' };
+$('c-close').onclick = closeChase;
+$('chase').addEventListener('click', e => { if (e.target === $('chase')) closeChase(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('chase').classList.contains('open')) closeChase(); });
 $('c-copy').onclick = async () => { try { await navigator.clipboard.writeText($('chase-text').value); } catch (e) { $('chase-text').select(); document.execCommand('copy'); } chasedNow(); };
 $('c-wa').onclick = () => {
   const q = S.quotes.find(x => x.id === chasing);
-  const digits = (q && q.ccontact || '').replace(/[^\d+]/g, '').replace(/^0/, '44').replace(/^\+/, '');
+  let digits = (q && q.ccontact || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, '');
+  digits = digits.replace(/^440/, '44').replace(/^0/, '44');
   window.open('https://wa.me/' + (digits.length >= 10 ? digits : '') + '?text=' + encodeURIComponent($('chase-text').value), '_blank');
   chasedNow();
 };
 $('c-mail').onclick = () => {
   const q = S.quotes.find(x => x.id === chasing);
   const to = q && /@/.test(q.ccontact || '') ? q.ccontact : '';
-  location.href = `mailto:${to}?subject=${encodeURIComponent('Your quote')}&body=${encodeURIComponent($('chase-text').value)}`;
+  location.href = `mailto:${to}?subject=${encodeURIComponent(SUBJECT[q && q.status] || 'Your quote')}&body=${encodeURIComponent($('chase-text').value)}`;
   chasedNow();
 };
 
